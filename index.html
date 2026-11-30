@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capillas de Tepoztlán y Posadas — Leaflet</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg-panel: rgba(24, 16, 38, 0.94);
+      --border: rgba(236, 72, 153, 0.45);
+      --text: #fdf4ff;
+      --muted: #e9d5ff;
+      --pink: #ec4899;
+      --purple: #a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; background: #120c1c; font-family: "Segoe UI", system-ui, sans-serif; }
+
+    .panel {
+      position: fixed; top: 16px; left: 56px; z-index: 1000; width: 350px;
+      max-height: calc(100vh - 32px); overflow-y: auto;
+      background: var(--bg-panel); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+      color: var(--text); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    .tag {
+      display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; padding: 3px 9px; border-radius: 999px;
+      background: linear-gradient(90deg, var(--purple), var(--pink)); margin-bottom: 8px;
+    }
+
+    .panel h1 { font-size: 16.5px; margin-bottom: 6px; }
+    .panel p { font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+    .context-box {
+      margin-top: 9px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(233, 213, 255, 0.2);
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .context-box strong { color: #fdf4ff; }
+
+    .tip-line {
+      margin-top: 6px;
+      color: #f9a8d4;
+      font-weight: 600;
+    }
+
+    .route-card {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(236, 72, 153, 0.4);
+      font-size: 12px;
+    }
+
+    .route-card strong { color: #f9a8d4; display: block; margin-bottom: 3px; }
+    .route-info { color: var(--text); line-height: 1.4; }
+
+    .btn-clear {
+      margin-top: 7px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fdf4ff;
+      background: rgba(236, 72, 153, 0.35);
+      border: 1px solid rgba(236, 72, 153, 0.65);
+      border-radius: 6px;
+      cursor: pointer;
+      display: none;
+    }
+    .btn-clear:hover { background: rgba(236, 72, 153, 0.6); }
+
+    .video-box {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .video-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .video-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #f9a8d4;
+    }
+
+    .btn-toggle-video {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: var(--muted);
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .video-box video {
+      display: block;
+      width: 100%;
+      max-height: 180px;
+      border-radius: 8px;
+      background: #09060f;
+      border: 1px solid rgba(236, 72, 153, 0.35);
+    }
+
+    .coords {
+      margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.14);
+      font-family: Consolas, monospace; font-size: 11.5px; color: #f9a8d4;
+    }
+
+    .legend {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 14px; color: var(--text); font-size: 12px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .legend-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .dot-sample { width: 12px; height: 12px; border-radius: 50%; background: var(--pink); border: 2px solid #fdf4ff; }
+    .line-sample { width: 18px; height: 4px; border-radius: 4px; background: #c084fc; }
+    .active-line-sample { width: 18px; height: 4px; border-radius: 4px; background: #38bdf8; }
+    .poly-sample { width: 16px; height: 14px; border-radius: 3px; background: rgba(255, 234, 0, 0.3); border: 2px solid #ffea00; }
+
+    .leaflet-popup-content { max-width: 250px; }
+    .leaflet-popup-content img {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: auto !important;
+      border-radius: 8px;
+      margin: 8px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <span class="tag">Tepoztlán · Leaflet</span>
+    <h1>Capillas y Sedes de Posadas</h1>
+    <p>Capillas de barrio, límites y recorridos tradicionales en Tepoztlán.</p>
+
+    <div class="context-box">
+      <strong>¿Por qué se iluminan tramos y sedes?</strong><br>
+      Las iglesias y capillas se reúnen a las <strong>12:00 de la madrugada en la Parroquia de la Natividad</strong> y desde ahí parten hacia otros puntos, pasando también por el <strong>Barrio de los Reyes</strong> (iglesia de los Tres Reyes Magos), que funciona como <strong>sede principal</strong>. Que se resalten las rutas asociadas no es un error, sino la red del trayecto.
+      <div class="tip-line">Tip: también puedes hacer clic ("picar") directamente sobre las líneas para ver su información.</div>
+    </div>
+
+    <div class="route-card">
+      <strong>Ruta hacia la Parroquia</strong>
+      <div id="route-info" class="route-info">Selecciona cualquier capilla en el mapa.</div>
+      <button id="btn-clear" class="btn-clear" type="button">Limpiar ruta seleccionada</button>
+    </div>
+
+    <div class="video-box">
+      <div class="video-header">
+        <span class="video-label">Tradición: Pastores (21 min)</span>
+        <button id="btn-toggle-video" class="btn-toggle-video" type="button">Ocultar</button>
+      </div>
+      <video id="tradicion-video" controls preload="metadata" src="./pastores.mp4"></video>
+    </div>
+
+    <div id="coords" class="coords">Clic: lat, lon</div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map("map").setView([18.9875, -99.101], 15);
+
+    const mapboxToken = "pk.eyJ1IjoiY2VvbWFwIiwiYSI6ImNqbTlvODlmZjAwcWUzcG8zYXVjMHE5bXUifQ.tafjVSWO4QnXzUkCL2tBdQ";
+    const darkTiles = L.tileLayer(
+      `https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token=${mapboxToken}`,
+      { tileSize: 512, zoomOffset: -1, maxZoom: 19, attribution: "&copy; Mapbox &copy; OpenStreetMap" }
+    ).addTo(map);
+
+    const osmTiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    });
+
+    const PARROQUIA_COORDS = L.latLng(18.985711, -99.099283);
+
+    const imagenesBarrios = {
+      "san pedro": "./img/SAN PEDRO.png",
+      "santisima": "./img/LA SANTISIMA.png",
+      "santísima": "./img/LA SANTISIMA.png",
+      "los reyes": "./img/LOS REYES.png",
+      "santa cruz": "./img/SANTA CRUZ.png",
+      "natividad": "./img/PARROQUIA DE LA NATIVIDAD.png",
+      "san sebastian": "./img/SAN SEBASTIAN.png",
+      "san sebastián": "./img/SAN SEBASTIAN.png",
+      "santo domingo": "./img/SANTO DOMINGO.png",
+      "san miguel": "./img/SAN MIGUEL.png",
+      "tierra blanca": "./img/TIERRA BLANCA.png",
+      "san jose": "./img/SAN JOSE.png",
+      "san josé": "./img/SAN JOSE.png"
+    };
+
+    function normalizarTexto(str) {
+      return (str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    }
+
+    function buscarImagen(nombre) {
+      const limpio = normalizarTexto(nombre);
+      for (const clave of Object.keys(imagenesBarrios)) {
+        if (limpio.includes(normalizarTexto(clave))) {
+          return imagenesBarrios[clave];
+        }
+      }
+      return null;
+    }
+
+    const puntosLayer = L.layerGroup().addTo(map);
+    const poligonosLayer = L.layerGroup().addTo(map);
+    const rutasLayer = L.layerGroup().addTo(map);
+    const rutaActivaLayer = L.layerGroup().addTo(map);
+
+    let lineasGeoJSON = [];
+    let destinoParroquia = PARROQUIA_COORDS;
+
+    const routeInfoEl = document.getElementById("route-info");
+    const btnClearEl = document.getElementById("btn-clear");
+
+    function limpiarRuta() {
+      rutaActivaLayer.clearLayers();
+      routeInfoEl.textContent = "Selecciona cualquier capilla en el mapa.";
+      btnClearEl.style.display = "none";
+      map.flyTo([18.9875, -99.101], 15, { duration: 0.6 });
+    }
+
+    btnClearEl.addEventListener("click", limpiarRuta);
+
+    function traerPuntosAlFrente() {
+      puntosLayer.eachLayer((layer) => {
+        if (typeof layer.bringToFront === "function") layer.bringToFront();
+      });
+      rutaActivaLayer.eachLayer((layer) => {
+        if (typeof layer.bringToFront === "function") layer.bringToFront();
+      });
+    }
+
+    function trazarRutaHaciaParroquia(nombreCapilla, origenLatLng) {
+      rutaActivaLayer.clearLayers();
+      const limpio = normalizarTexto(nombreCapilla);
+
+      if (limpio.includes("natividad")) {
+        L.circleMarker(destinoParroquia, {
+          radius: 15, color: "#38bdf8", weight: 3, fillOpacity: 0.25
+        }).addTo(rutaActivaLayer);
+        routeInfoEl.innerHTML =
+          "<strong>Parroquia de la Natividad:</strong> Reunión general a las 12:00 de la madrugada e inicio de recorridos.";
+        btnClearEl.style.display = "inline-block";
+        map.flyTo(destinoParroquia, 16, { duration: 0.7 });
+        return;
+      }
+
+      const claves = Object.keys(imagenesBarrios)
+        .map((k) => normalizarTexto(k))
+        .filter((k) => limpio.includes(k));
+
+      const tramosCoincidentes = lineasGeoJSON.filter((feat) => {
+        const textoTramo = normalizarTexto(`${feat.properties.name || ""} ${feat.properties.description || ""}`);
+        return claves.some((c) => textoTramo.includes(c));
+      });
+
+      let coordsRuta = [];
+
+      if (tramosCoincidentes.length > 0) {
+        tramosCoincidentes.forEach((feat) => {
+          const pts = feat.geometry.coordinates.map(([lon, lat]) => L.latLng(lat, lon));
+          L.polyline(pts, {
+            color: "#38bdf8", weight: 6, opacity: 0.95, dashArray: "10, 8"
+          }).addTo(rutaActivaLayer);
+          coordsRuta.push(...pts);
+        });
+      }
+
+      const lineaDirecta = [origenLatLng, destinoParroquia];
+      if (coordsRuta.length === 0) {
+        L.polyline(lineaDirecta, {
+          color: "#38bdf8", weight: 5.5, opacity: 0.95, dashArray: "10, 8"
+        }).addTo(rutaActivaLayer);
+        coordsRuta = lineaDirecta;
+      } else {
+        const ultimoPunto = coordsRuta[coordsRuta.length - 1];
+        if (ultimoPunto.distanceTo(destinoParroquia) > 45) {
+          L.polyline([ultimoPunto, destinoParroquia], {
+            color: "#38bdf8", weight: 5.5, opacity: 0.88, dashArray: "6, 8"
+          }).addTo(rutaActivaLayer);
+          coordsRuta.push(destinoParroquia);
+        }
+      }
+
+      L.circleMarker(destinoParroquia, {
+        radius: 13, color: "#38bdf8", fillColor: "#0ea5e9", weight: 3, fillOpacity: 0.45
+      }).addTo(rutaActivaLayer);
+
+      const distanciaMetros = Math.round(origenLatLng.distanceTo(destinoParroquia));
+      const minutosCaminando = Math.max(1, Math.round(distanciaMetros / 75));
+      const notaSede = limpio.includes("reyes")
+        ? "<br><em>Barrio de los Reyes (Tres Reyes Magos): sede principal del trayecto.</em>"
+        : "";
+
+      routeInfoEl.innerHTML =
+        `<strong>${nombreCapilla}</strong> → Parroquia de la Natividad<br>` +
+        `Distancia aprox.: <strong>${distanciaMetros} m</strong> (~${minutosCaminando} min a pie)${notaSede}`;
+      btnClearEl.style.display = "inline-block";
+
+      const bounds = L.latLngBounds([origenLatLng, destinoParroquia, ...coordsRuta]);
+      map.flyToBounds(bounds, { padding: [80, 80], maxZoom: 16, duration: 0.7 });
+      traerPuntosAlFrente();
+    }
+
+    fetch("./tepoztlan_proyecto.geojson")
+      .then((res) => {
+        if (!res.ok) throw new Error("No se encontró tepoztlan_proyecto.geojson");
+        return res.json();
+      })
+      .then((data) => {
+        lineasGeoJSON = (data.features || []).filter((f) => f.geometry && f.geometry.type === "LineString");
+
+        const featParroquia = (data.features || []).find(
+          (f) => f.geometry && f.geometry.type === "Point" && normalizarTexto(f.properties.name).includes("natividad")
+        );
+        if (featParroquia) {
+          const [lon, lat] = featParroquia.geometry.coordinates;
+          destinoParroquia = L.latLng(lat, lon);
+        }
+
+        L.geoJSON(data, {
+          filter: (f) => f.geometry.type === "Polygon",
+          style: (f) => ({
+            color: f.properties.stroke || "#ffea00", fillColor: f.properties.fill || "#ffea00",
+            fillOpacity: 0.16, weight: 2, interactive: false
+          })
+        }).addTo(poligonosLayer);
+
+        L.geoJSON(data, {
+          filter: (f) => f.geometry.type === "LineString",
+          style: (f) => {
+            const c = (f.properties.stroke || "#c084fc").toLowerCase();
+            return { color: c === "#000000" ? "#c084fc" : c, weight: 4.5, opacity: 0.75 };
+          },
+          onEachFeature: (f, layer) => {
+            const p = f.properties || {};
+            const desc = typeof p.description === "object" ? p.description.value : (p.description || "");
+            layer.bindPopup(
+              `<strong>${p.name || "Tramo de recorrido"}</strong>` +
+              (desc ? `<br><br><div>${desc}</div>` : `<br><small>Tramo tradicional del recorrido.</small>`)
+            );
+          }
+        }).addTo(rutasLayer);
+
+        L.geoJSON(data, {
+          filter: (f) => f.geometry.type === "Point",
+          pointToLayer: (f, latlng) => {
+            const esParroquia = normalizarTexto(f.properties.name).includes("natividad");
+            return L.circleMarker(latlng, {
+              radius: esParroquia ? 13 : 11,
+              fillColor: esParroquia ? "#38bdf8" : (f.properties["icon-color"] || "#ec4899"),
+              color: "#ffffff", weight: 2.5, opacity: 1, fillOpacity: 0.96
+            });
+          },
+          onEachFeature: (f, layer) => {
+            const p = f.properties || {};
+            const desc = typeof p.description === "object" ? p.description.value : (p.description || "");
+            const imgSrc = buscarImagen(p.name);
+            const imgHtml = imgSrc ? `<img src="${encodeURI(imgSrc)}" alt="${p.name || "Barrio"}" />` : "";
+            layer.bindPopup(`<strong>${p.name || "Capilla"}</strong>${imgHtml}<div>${desc}</div>`);
+
+            layer.on("click", () => {
+              trazarRutaHaciaParroquia(p.name || "Capilla", layer.getLatLng());
+              layer.openPopup();
+            });
+          }
+        }).addTo(puntosLayer);
+
+        traerPuntosAlFrente();
+      })
+      .catch((err) => console.error(err));
+
+    map.on("overlayadd", traerPuntosAlFrente);
+
+    L.control.layers(
+      { "Mapbox Dark": darkTiles, "OpenStreetMap": osmTiles },
+      {
+        "Capillas (puntos)": puntosLayer,
+        "Límites": poligonosLayer,
+        "Rutas base": rutasLayer,
+        "Ruta activa a Parroquia": rutaActivaLayer
+      },
+      { position: "topright" }
+    ).addTo(map);
+
+    const legend = L.control({ position: "bottomright" });
+    legend.onAdd = function () {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML = `
+        <strong>Simbología</strong>
+        <div class="legend-row"><span class="dot-sample"></span> Capillas / Sedes</div>
+        <div class="legend-row"><span class="poly-sample"></span> Límites</div>
+        <div class="legend-row"><span class="line-sample"></span> Rutas base (clic para info)</div>
+        <div class="legend-row"><span class="active-line-sample"></span> Ruta a Parroquia</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    const btnToggleVideo = document.getElementById("btn-toggle-video");
+    const videoEl = document.getElementById("tradicion-video");
+    btnToggleVideo.addEventListener("click", () => {
+      const oculto = videoEl.style.display === "none";
+      videoEl.style.display = oculto ? "block" : "none";
+      btnToggleVideo.textContent = oculto ? "Ocultar" : "Mostrar";
+    });
+
+    map.on("click", function (e) {
+      document.getElementById("coords").textContent =
+        `Lat: ${e.latlng.lat.toFixed(6)} | Lon: ${e.latlng.lng.toFixed(6)}`;
+    });
+  </script>
+</body>
+</html>
